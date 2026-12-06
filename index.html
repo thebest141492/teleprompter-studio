@@ -123,10 +123,10 @@ const video=$('camera'), placeholder=$('placeholder'), scriptInput=$('scriptInpu
 let stream=null, raf=null, last=0, offset=0, playing=false, recorder=null, chunks=[], startedAt=0, timer=null, seconds=0, facing='user', mirror=true;
 function renderScript(){scriptView.textContent=scriptInput.value||'Escribe tu guion arriba para comenzar.';scriptView.style.transform=`translateY(${-offset}px)`;}
 function setStatus(s){$('status').textContent=s}
-function tick(t){if(!playing)return;if(last){let dt=Math.min((t-last)/1000,.05);offset+=Number($('speed').value)*dt;scriptView.style.transform=`translateY(${-offset}px)`;if(offset>scriptView.offsetHeight+260){playing=false;setStatus('Fin del guion. Puedes reiniciar o volver a comenzar.');$('pauseBtn').disabled=true;$('startBtn').textContent='▶ Continuar';return;}}last=t;raf=requestAnimationFrame(tick)}
+function tick(t){if(!playing)return;if(last){let dt=Math.min((t-last)/1000,.05);offset+=Number($('speed').value)*dt;scriptView.style.transform=`translateY(${-offset}px)`;if(typeof window.updateCameraPromptAtProgress==='function')window.updateCameraPromptAtProgress(offset);if(offset>scriptView.offsetHeight+260){playing=false;setStatus('Fin del guion. Puedes reiniciar o volver a comenzar.');$('pauseBtn').disabled=true;$('startBtn').textContent='▶ Continuar';return;}}last=t;raf=requestAnimationFrame(tick)}
 function start(){if(!scriptInput.value.trim()){setStatus('Primero escribe o pega tu guion.');return}if(!playing){playing=true;last=0;raf=requestAnimationFrame(tick);$('startBtn').textContent='▶ Continuar';$('pauseBtn').disabled=false;setStatus('Lectura en curso…')}}
 function pause(){playing=false;cancelAnimationFrame(raf);$('pauseBtn').disabled=true;setStatus('Lectura en pausa.')}
-function reset(){pause();offset=0;last=0;renderScript();$('startBtn').textContent='▶ Iniciar lectura';setStatus('Guion reiniciado.')}
+function reset(){pause();offset=0;last=0;renderScript();if(typeof window.updateCameraPromptAtProgress==='function')window.updateCameraPromptAtProgress(0);$('startBtn').textContent='▶ Iniciar lectura';setStatus('Guion reiniciado.')}
 async function enableCamera(){try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('Tu navegador no permite acceder a la cámara. Abre esta app desde una dirección HTTPS.');if(stream)stream.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:true});video.srcObject=stream;placeholder.style.display='none';$('recordBtn').disabled=false;setStatus('Cámara lista.');}catch(e){setStatus(e.message||'No se pudo activar la cámara. Revisa los permisos.');}}
 function updateTimer(){seconds=Math.floor((Date.now()-startedAt)/1000);$('count').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')}
 $('cameraBtn').onclick=enableCamera;$('startBtn').onclick=start;$('pauseBtn').onclick=pause;$('resetBtn').onclick=reset;
@@ -234,9 +234,9 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       cameraPrompt.textContent = 'Pega tu guion para mostrarlo aquí.';
       return;
     }
-    const idx = Math.max(0, Math.min(wordIndex || 0, originalWords.length - 1));
-    const from = Math.max(0, idx - 5);
-    const to = Math.min(originalWords.length, idx + 11);
+    const idx = Math.max(0, Math.min(Number(wordIndex) || 0, originalWords.length - 1));
+    const from = Math.max(0, idx - 3);
+    const to = Math.min(originalWords.length, idx + 13);
     const fragment = document.createDocumentFragment();
     if (from > 0) {
       const lead = document.createElement('span');
@@ -258,6 +258,15 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     }
     cameraPrompt.replaceChildren(fragment);
   }
+
+  // Sincroniza el texto junto al lente con el desplazamiento automático del teleprompter.
+  window.updateCameraPromptAtProgress = function(currentOffset) {
+    const words = wordsOf(input.value);
+    if (!words.length) return;
+    const maxOffset = Math.max(1, scriptView.offsetHeight + 260);
+    const progress = Math.max(0, Math.min(1, currentOffset / maxOffset));
+    updateCameraPrompt(Math.floor(progress * Math.max(0, words.length - 1)));
+  };
 
   function scrollToWord(wordIndex) {
     const scriptWords = wordsOf(input.value);
@@ -393,6 +402,7 @@ window.teleprompterSetOffset = function(value) {
   offset = Math.max(0, value);
   window.teleprompterOffset = offset;
   scriptView.style.transform = `translateY(${-offset}px)`;
+  if(typeof window.updateCameraPromptAtProgress==='function')window.updateCameraPromptAtProgress(offset);
   playing = false;
   cancelAnimationFrame(raf);
   $('pauseBtn').disabled = true;
