@@ -53,6 +53,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
  text-shadow:0 1px 4px #000;pointer-events:none;
 }
 #cameraPrompt .current{color:inherit;text-decoration:none}
+#cameraPrompt .prompt-line{display:block;height:1.35em;line-height:1.35em;white-space:nowrap;overflow:hidden;text-overflow:clip}
 #cameraPrompt .context{opacity:.88}
 .camera-wrap #cameraPrompt{display:block}
 .prompt-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
@@ -204,9 +205,11 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     if (!scriptWords.length || !heard.length) return null;
 
     // Compare the latest recognized words against nearby positions in the script.
+    // Match the newest spoken words against a forward-looking section of the script.
+    // Prefer the furthest equally good match so repeated words do not freeze progress.
     const phrase = heard.slice(-7);
-    const from = Math.max(0, lastMatchedIndex - 2);
-    const to = Math.min(scriptWords.length - phrase.length, lastMatchedIndex + 90);
+    const from = Math.max(0, lastMatchedIndex - 3);
+    const to = Math.min(scriptWords.length - phrase.length, lastMatchedIndex + 220);
     let best = { score: 0, index: null };
 
     for (let i = from; i <= to; i++) {
@@ -215,11 +218,14 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
         if (scriptWords[i + j] === phrase[j]) matches++;
       }
       const score = matches / phrase.length;
-      if (score > best.score) best = { score, index: i + phrase.length - 1 };
+      if (score > best.score || (score === best.score && best.index !== null && i > best.index - phrase.length + 1)) {
+        best = { score, index: i + phrase.length - 1 };
+      }
     }
 
-    // Require a useful multiword match to avoid jumping on one coincidental word.
-    return best.score >= (phrase.length >= 4 ? 0.57 : 0.75) ? best.index : null;
+    // A phrase must match several words before the prompt advances.
+    const threshold = phrase.length >= 5 ? 0.57 : phrase.length >= 3 ? 0.67 : 1;
+    return best.score >= threshold && best.index > lastMatchedIndex ? best.index : null;
   }
 
   const cameraPrompt = document.getElementById('cameraPrompt');
@@ -232,18 +238,13 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       return;
     }
 
-    // Three fixed rows. The current spoken word always remains in the middle row,
-    // while the box itself never moves, resizes, or changes its anchor point.
+    // Ventana móvil de tres renglones: al avanzar la lectura, se reemplaza
+    // el renglón anterior por las siguientes palabras sin mover el recuadro.
     const idx = Math.max(0, Math.min(Number(wordIndex) || 0, originalWords.length - 1));
     const wordsPerLine = window.innerWidth <= 650 ? 7 : 9;
-    const middleStart = Math.max(0, Math.min(
-      originalWords.length - wordsPerLine,
-      Math.floor(idx / wordsPerLine) * wordsPerLine
-    ));
-    const start = Math.max(0, Math.min(
-      originalWords.length - wordsPerLine * 3,
-      middleStart - wordsPerLine
-    ));
+    const maxStart = Math.max(0, originalWords.length - wordsPerLine * 3);
+    const currentLineStart = Math.floor(idx / wordsPerLine) * wordsPerLine;
+    const start = Math.max(0, Math.min(maxStart, currentLineStart - wordsPerLine));
     const fragment = document.createDocumentFragment();
 
     for (let line = 0; line < 3; line++) {
@@ -437,7 +438,8 @@ window.teleprompterOffset = offset;
  function refreshPrompt(){
    if (!prompt || !input) return;
    const words = input.value.trim().split(/\s+/).filter(Boolean);
-   prompt.textContent = words.length ? words.slice(0,16).join(' ') + (words.length > 16 ? ' …' : '') : 'Pega tu guion para leerlo aquí, junto al lente.';
+   if (typeof window.updateCameraPromptAtProgress === 'function') window.updateCameraPromptAtProgress(window.teleprompterOffset || 0);
+   else prompt.textContent = words.length ? words.slice(0,16).join(' ') : 'Pega tu guion para leerlo aquí, junto al lente.';
  }
  toggle?.addEventListener('change',()=>{
    prompt.style.display = toggle.value==='on' ? 'block' : 'none';
