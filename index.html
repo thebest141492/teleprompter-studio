@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090d18">
+<link rel="manifest" href="./manifest.webmanifest">
+
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Teleprompter">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+
+<title>Teleprompter Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#090d18;--panel:#111827;--line:#273449;--accent:#60a5fa;--text:#f8fafc}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-weight:800;letter-spacing:.2px}.brand span{color:var(--accent)}.sub{color:#94a3b8;font-size:12px}
+main{max-width:980px;margin:auto;padding:14px;display:grid;gap:14px}
+.camera-wrap{position:relative;background:#000;border:1px solid var(--line);border-radius:18px;overflow:hidden;aspect-ratio:16/9;min-height:210px}
+video{width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1)}
+#placeholder{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#cbd5e1;background:radial-gradient(circle at center,#1e293b,#050811)}
+#placeholder strong{display:block;font-size:18px;margin-bottom:8px}
+#live{position:absolute;top:12px;left:12px;background:#991b1b;padding:5px 9px;border-radius:20px;font-size:11px;font-weight:800;display:none}
+#live:before{content:"●";color:#fca5a5;margin-right:6px}
+#count{position:absolute;right:12px;top:12px;background:#0f172acc;padding:5px 9px;border-radius:20px;font-variant-numeric:tabular-nums}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+h2{font-size:15px;margin:0 0 10px}
+textarea{width:100%;min-height:112px;resize:vertical;background:#080e1a;color:white;border:1px solid var(--line);border-radius:12px;padding:12px;font:15px/1.5 system-ui}
+.controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+button,select,input[type=number]{border:1px solid var(--line);border-radius:11px;background:#1b2638;color:white;padding:11px 12px;font:inherit;min-width:0}
+button{cursor:pointer;font-weight:650}button.primary{background:var(--accent);color:#07111f;border-color:var(--accent)}button.danger{background:#7f1d1d;border-color:#991b1b}
+button:disabled{opacity:.45;cursor:not-allowed}
+.settings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+label{display:grid;gap:6px;color:#cbd5e1;font-size:12px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.reading{height:270px;overflow:hidden;position:relative;background:#020617;border:1px solid var(--line);border-radius:14px;padding:0 18px}
+.reading:before,.reading:after{content:"";position:absolute;left:0;right:0;height:65px;z-index:1;pointer-events:none}
+.reading:before{top:0;background:linear-gradient(#020617,transparent)}.reading:after{bottom:0;background:linear-gradient(transparent,#020617)}
+#scriptView{font-size:32px;line-height:1.55;font-weight:650;white-space:pre-wrap;text-align:center;padding:115px 8px 150px;will-change:transform}
+.marker{position:absolute;top:50%;left:12px;right:12px;border-top:1px solid #60a5fa66;z-index:2;pointer-events:none}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.hint{font-size:12px;color:#94a3b8;line-height:1.5}
+@media(max-width:650px){main{padding:10px}.controls{grid-template-columns:repeat(2,minmax(0,1fr))}.settings{grid-template-columns:repeat(2,minmax(0,1fr))}.camera-wrap{aspect-ratio:4/3;min-height:220px}.reading{height:245px}#scriptView{font-size:29px}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">TELEPROMPTER <span>STUDIO</span></div><div class="sub">Tu guion, tu cámara, tu ritmo.</div></div><button id="installBtn" style="display:none;padding:9px 12px">＋ Instalar app</button></header>
+<main>
+<section class="camera-wrap">
+ <video id="camera" autoplay playsinline muted></video>
+ <div id="placeholder"><div><strong>Tu cámara aparecerá aquí</strong>Permite el acceso a la cámara y al micrófono para comenzar.</div></div>
+ <div id="live">GRABANDO</div><div id="count">00:00</div>
+</section>
+<section class="panel">
+ <h2>1. Tu guion</h2>
+ <textarea id="scriptInput" placeholder="Escribe o pega aquí el texto que vas a decir...">¡Hola! Bienvenidos. Hoy quiero compartir con ustedes una experiencia muy especial.
+
+Prepara tu guion aquí. Cuando estés listo, pulsa Iniciar lectura y el texto comenzará a desplazarse automáticamente.
+
+Habla con naturalidad, mira hacia la cámara y ajusta la velocidad a tu ritmo.</textarea>
+ <div class="controls">
+  <button class="primary" id="cameraBtn">Activar cámara</button>
+  <button id="startBtn">▶ Iniciar lectura</button>
+  <button id="pauseBtn" disabled>Ⅱ Pausar</button>
+  <button id="resetBtn">↺ Reiniciar</button>
+ </div>
+</section>
+<section class="panel">
+ <h2>2. Ajustes de lectura</h2>
+ <div class="settings">
+  <label>Velocidad <output id="speedOut">35</output> px/s<input id="speed" type="range" min="10" max="110" value="35"></label>
+  <label>Tamaño de letra <output id="fontOut">32</output> px<input id="font" type="range" min="20" max="58" value="32"></label>
+  <label>Color del texto<select id="textColor"><option value="#ffffff">Blanco</option><option value="#facc15">Amarillo</option><option value="#86efac">Verde</option><option value="#93c5fd">Azul claro</option></select></label>
+  <label>Vista de cámara<select id="cameraFacing"><option value="user">Frontal</option><option value="environment">Trasera</option></select></label>
+ </div>
+ <div class="row" style="margin-top:12px">
+  <button id="mirrorBtn">Espejo: activado</button>
+  <button id="fullscreenBtn">⛶ Pantalla completa</button>
+  <button id="recordBtn" class="danger" disabled>● Grabar video</button>
+  <button id="stopRecordBtn" disabled>■ Detener grabación</button>
+ </div>
+ <p class="hint">La grabación se realiza en este navegador. Al detenerla, podrás guardar el video si tu dispositivo admite la grabación integrada.</p>
+</section>
+<section class="panel">
+ <h2>3. Área de lectura</h2>
+ <div class="reading" id="reading"><div class="marker"></div><div id="scriptView"></div></div>
+ <div class="row" style="margin-top:10px;justify-content:space-between">
+  <span class="hint" id="status">Listo para comenzar.</span>
+  <button id="copyBtn">Copiar guion</button>
+  <button id="voiceBtn" type="button">🎙 Seguir mi voz</button>
+  <button id="voiceStopBtn" type="button" disabled>Detener seguimiento</button>
+ </div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const video=$('camera'), placeholder=$('placeholder'), scriptInput=$('scriptInput'), scriptView=$('scriptView');
+let stream=null, raf=null, last=0, offset=0, playing=false, recorder=null, chunks=[], startedAt=0, timer=null, seconds=0, facing='user', mirror=true;
+function renderScript(){scriptView.textContent=scriptInput.value||'Escribe tu guion arriba para comenzar.';scriptView.style.transform=`translateY(${-offset}px)`;}
+function setStatus(s){$('status').textContent=s}
+function tick(t){if(!playing)return;if(last){let dt=Math.min((t-last)/1000,.05);offset+=Number($('speed').value)*dt;scriptView.style.transform=`translateY(${-offset}px)`;if(offset>scriptView.offsetHeight+260){playing=false;setStatus('Fin del guion. Puedes reiniciar o volver a comenzar.');$('pauseBtn').disabled=true;$('startBtn').textContent='▶ Continuar';return;}}last=t;raf=requestAnimationFrame(tick)}
+function start(){if(!scriptInput.value.trim()){setStatus('Primero escribe o pega tu guion.');return}if(!playing){playing=true;last=0;raf=requestAnimationFrame(tick);$('startBtn').textContent='▶ Continuar';$('pauseBtn').disabled=false;setStatus('Lectura en curso…')}}
+function pause(){playing=false;cancelAnimationFrame(raf);$('pauseBtn').disabled=true;setStatus('Lectura en pausa.')}
+function reset(){pause();offset=0;last=0;renderScript();$('startBtn').textContent='▶ Iniciar lectura';setStatus('Guion reiniciado.')}
+async function enableCamera(){try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('Tu navegador no permite acceder a la cámara. Abre esta app desde una dirección HTTPS.');if(stream)stream.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:true});video.srcObject=stream;placeholder.style.display='none';$('recordBtn').disabled=false;setStatus('Cámara lista.');}catch(e){setStatus(e.message||'No se pudo activar la cámara. Revisa los permisos.');}}
+function updateTimer(){seconds=Math.floor((Date.now()-startedAt)/1000);$('count').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')}
+$('cameraBtn').onclick=enableCamera;$('startBtn').onclick=start;$('pauseBtn').onclick=pause;$('resetBtn').onclick=reset;
+scriptInput.addEventListener('input',()=>{renderScript();reset()});
+$('speed').oninput=e=>$('speedOut').textContent=e.target.value;
+$('font').oninput=e=>{scriptView.style.fontSize=e.target.value+'px';$('fontOut').textContent=e.target.value};
+$('textColor').onchange=e=>scriptView.style.color=e.target.value;
+$('cameraFacing').onchange=e=>{facing=e.target.value;if(stream)enableCamera()};
+$('mirrorBtn').onclick=()=>{mirror=!mirror;video.style.transform=mirror?'scaleX(-1)':'none';$('mirrorBtn').textContent='Espejo: '+(mirror?'activado':'desactivado')};
+$('fullscreenBtn').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
+$('recordBtn').onclick=()=>{if(!stream)return;try{chunks=[];let options={};if(MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus'))options.mimeType='video/webm;codecs=vp9,opus';else if(MediaRecorder.isTypeSupported('video/webm'))options.mimeType='video/webm';recorder=new MediaRecorder(stream,options);recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>{const blob=new Blob(chunks,{type:recorder.mimeType||'video/webm'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='mi-video-teleprompter.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);setStatus('Video listo. Si no se descargó automáticamente, revisa las descargas del navegador.')};recorder.start();startedAt=Date.now();timer=setInterval(updateTimer,500);$('live').style.display='block';$('recordBtn').disabled=true;$('stopRecordBtn').disabled=false;setStatus('Grabando…');}catch(e){setStatus('No se pudo iniciar la grabación en este navegador.')}}; 
+$('stopRecordBtn').onclick=()=>{if(recorder&&recorder.state!=='inactive')recorder.stop();clearInterval(timer);$('live').style.display='none';$('recordBtn').disabled=false;$('stopRecordBtn').disabled=true};
+$('copyBtn').onclick=async()=>{try{await navigator.clipboard.writeText(scriptInput.value);setStatus('Guion copiado.')}catch(e){setStatus('No se pudo copiar; selecciona el texto manualmente.')}};
+renderScript();
+</script>
+
+<script>
+let deferredInstallPrompt = null;
+const installBtn = document.getElementById('installBtn');
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  if (installBtn) installBtn.style.display = 'inline-block';
+});
+if (installBtn) {
+  installBtn.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    installBtn.style.display = 'none';
+  });
+}
+window.addEventListener('appinstalled', () => {
+  if (installBtn) installBtn.style.display = 'none';
+});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(err => console.warn('Service worker:', err));
+  });
+}
+</script>
+
+
+<script>
+/* Seguimiento de guion por reconocimiento de voz (Web Speech API).
+   Usa coincidencias aproximadas entre las palabras reconocidas y el texto del guion.
+   Si el reconocimiento no está disponible, el teleprompter manual sigue funcionando. */
+(() => {
+  const voiceBtn = document.getElementById('voiceBtn');
+  const voiceStopBtn = document.getElementById('voiceStopBtn');
+  const statusEl = document.getElementById('status');
+  const input = document.getElementById('scriptInput');
+  const view = document.getElementById('scriptView');
+  const reading = document.getElementById('reading');
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let active = false;
+  let restartTimer = null;
+  let lastMatchedIndex = 0;
+  let lastTranscript = '';
+
+  const normalize = s => (s || '')
+    .toLocaleLowerCase('es-MX')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ').trim();
+
+  function wordsOf(s) { return normalize(s).split(' ').filter(Boolean); }
+
+  function findPhrasePosition(transcript) {
+    const scriptWords = wordsOf(input.value);
+    const heard = wordsOf(transcript);
+    if (!scriptWords.length || !heard.length) return null;
+
+    // Compare a short tail of recognized words against a moving window in the script.
+    const phrase = heard.slice(-Math.min(9, heard.length));
+    const startAt = Math.max(0, lastMatchedIndex - 5);
+    const endAt = Math.min(scriptWords.length, lastMatchedIndex + 150);
+    let best = { score: 0, index: null };
+
+    for (let i = startAt; i < endAt; i++) {
+      let matched = 0;
+      let total = 0;
+      for (let j = 0; j < phrase.length; j++) {
+        const expected = scriptWords[i + j];
+        if (!expected) break;
+        total++;
+        if (expected === phrase[j]) matched++;
+      }
+      const score = total ? matched / total : 0;
+      // Prefer strong sequential matches and avoid jumping backwards.
+      if (score > best.score) best = { score, index: i + Math.max(0, phrase.length - 1) };
+    }
+    return best.score >= 0.55 ? best.index : null;
+  }
+
+  function scrollToWord(wordIndex) {
+    const scriptWords = wordsOf(input.value);
+    if (!scriptWords.length || wordIndex == null) return;
+    lastMatchedIndex = Math.max(lastMatchedIndex, wordIndex);
+
+    // Build a text range to locate the matched word in the rendered script.
+    const target = scriptWords[Math.min(wordIndex, scriptWords.length - 1)];
+    const full = normalize(input.value);
+    const before = scriptWords.slice(0, wordIndex).join(' ').length + (wordIndex ? 1 : 0);
+    // Use a DOM Range over the text node; textContent preserves the original script display.
+    const node = view.firstChild;
+    if (!node || node.nodeType !== Node.TEXT_NODE) return;
+    const original = node.textContent;
+    const normalizedOriginal = normalize(original);
+    const normalizedBefore = scriptWords.slice(0, wordIndex).join(' ').length + (wordIndex ? 1 : 0);
+    // Approximate source offset by walking normalized tokens in original text.
+    let sourceOffset = 0, tokenIndex = 0, inToken = false;
+    while (sourceOffset < original.length && tokenIndex < wordIndex) {
+      const isWord = /[\p{L}\p{N}]/u.test(original[sourceOffset]);
+      if (isWord && !inToken) { tokenIndex++; inToken = true; }
+      else if (!isWord) inToken = false;
+      sourceOffset++;
+    }
+    while (sourceOffset < original.length && !/[\p{L}\p{N}]/u.test(original[sourceOffset])) sourceOffset++;
+    const range = document.createRange();
+    try {
+      range.setStart(node, Math.min(sourceOffset, original.length));
+      range.setEnd(node, Math.min(sourceOffset + Math.max(target.length, 1), original.length));
+      const rect = range.getBoundingClientRect();
+      const containerRect = reading.getBoundingClientRect();
+      const targetY = rect.top - containerRect.top + reading.scrollTop;
+      const desired = reading.clientHeight * 0.48;
+      const currentOffset = window.teleprompterOffset || 0;
+      const newOffset = Math.max(0, targetY - desired);
+      if (typeof window.teleprompterSetOffset === 'function') {
+        window.teleprompterSetOffset(newOffset);
+      } else {
+        // Fallback for the existing app's transform-based scrolling.
+        view.style.transform = `translateY(${-newOffset}px)`;
+        window.teleprompterOffset = newOffset;
+      }
+      statusEl.textContent = 'Siguiendo tu voz…';
+    } catch (_) {}
+  }
+
+  function stopVoice(message) {
+    active = false;
+    clearTimeout(restartTimer);
+    if (recognition) {
+      try { recognition.onend = null; recognition.stop(); } catch (_) {}
+    }
+    voiceBtn.disabled = false;
+    voiceStopBtn.disabled = true;
+    statusEl.textContent = message || 'Seguimiento por voz detenido.';
+  }
+
+  function startVoice() {
+    if (!SpeechRecognition) {
+      statusEl.textContent = 'Tu navegador no admite reconocimiento de voz. Prueba Chrome actualizado en Android.';
+      return;
+    }
+    if (!input.value.trim()) {
+      statusEl.textContent = 'Primero escribe o pega tu guion.';
+      return;
+    }
+    if (active) return;
+    active = true;
+    lastMatchedIndex = 0;
+    lastTranscript = '';
+    voiceBtn.disabled = true;
+    voiceStopBtn.disabled = false;
+    statusEl.textContent = 'Solicitando permiso de micrófono…';
+
+    const makeRecognition = () => {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'es-MX';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      recognition.onresult = event => {
+        let combined = '';
+        for (let i = Math.max(0, event.resultIndex - 2); i < event.results.length; i++) {
+          combined += ' ' + event.results[i][0].transcript;
+        }
+        const transcript = combined.trim();
+        if (transcript && transcript !== lastTranscript) {
+          lastTranscript = transcript;
+          const position = findPhrasePosition(transcript);
+          if (position !== null) scrollToWord(position);
+          else statusEl.textContent = 'Escuchando… sigue leyendo el guion en voz alta.';
+        }
+      };
+      recognition.onerror = event => {
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          stopVoice('Permite el micrófono en Chrome para usar el seguimiento por voz.');
+        } else if (event.error === 'no-speech') {
+          statusEl.textContent = 'No detecto voz todavía. Acércate al micrófono y continúa.';
+        } else {
+          statusEl.textContent = 'Problema con el reconocimiento de voz: ' + event.error;
+        }
+      };
+      recognition.onend = () => {
+        if (active) restartTimer = setTimeout(() => {
+          if (active) {
+            try { recognition.start(); } catch (_) {}
+          }
+        }, 350);
+      };
+      try {
+        recognition.start();
+        statusEl.textContent = 'Escuchando… comienza a leer tu guion.';
+      } catch (e) {
+        stopVoice('No se pudo iniciar el reconocimiento. Inténtalo de nuevo.');
+      }
+    };
+    makeRecognition();
+  }
+
+  voiceBtn.addEventListener('click', startVoice);
+  voiceStopBtn.addEventListener('click', () => stopVoice());
+  input.addEventListener('input', () => {
+    if (active) stopVoice('El guion cambió. Vuelve a iniciar el seguimiento por voz.');
+  });
+})();
+</script>
+
+
+<script>
+window.teleprompterSetOffset = function(value) {
+  offset = Math.max(0, value);
+  window.teleprompterOffset = offset;
+  scriptView.style.transform = `translateY(${-offset}px)`;
+  playing = false;
+  cancelAnimationFrame(raf);
+  $('pauseBtn').disabled = true;
+  $('startBtn').textContent = '▶ Continuar';
+};
+window.teleprompterOffset = offset;
+</script>
+
+</body>
+</html>
