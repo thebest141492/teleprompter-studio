@@ -44,6 +44,20 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
 .hint{font-size:12px;color:#94a3b8;line-height:1.5}
 @media(max-width:650px){main{padding:10px}.controls{grid-template-columns:repeat(2,minmax(0,1fr))}.settings{grid-template-columns:repeat(2,minmax(0,1fr))}.camera-wrap{aspect-ratio:4/3;min-height:220px}.reading{height:245px}#scriptView{font-size:29px}}
+
+#cameraPrompt{
+ position:absolute;z-index:4;left:6%;right:6%;top:15%;max-height:25%;
+ display:none;overflow:hidden;text-align:center;padding:7px 12px;
+ border-radius:12px;background:rgba(2,6,23,.48);backdrop-filter:blur(3px);
+ color:#fff;font-size:clamp(14px,2.8vw,22px);font-weight:650;line-height:1.35;
+ text-shadow:0 1px 4px #000;pointer-events:none;
+}
+#cameraPrompt .current{color:#fde047;text-decoration:underline;text-decoration-color:#fde047;text-underline-offset:3px}
+#cameraPrompt .context{opacity:.88}
+.camera-wrap.prompt-on #cameraPrompt{display:block}
+.prompt-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+@media(max-width:650px){.prompt-settings{grid-template-columns:repeat(2,minmax(0,1fr))}#cameraPrompt{top:13%;left:4%;right:4%;font-size:17px;max-height:28%}}
+
 </style>
 </head>
 <body>
@@ -52,6 +66,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 <section class="camera-wrap">
  <video id="camera" autoplay playsinline muted></video>
  <div id="placeholder"><div><strong>Tu cámara aparecerá aquí</strong>Permite el acceso a la cámara y al micrófono para comenzar.</div></div>
+ <div id="cameraPrompt" aria-live="polite"><span class="context">Tu guion aparecerá aquí, cerca del lente.</span></div>
  <div id="live">GRABANDO</div><div id="count">00:00</div>
 </section>
 <section class="panel">
@@ -76,7 +91,14 @@ Habla con naturalidad, mira hacia la cámara y ajusta la velocidad a tu ritmo.</
   <label>Color del texto<select id="textColor"><option value="#ffffff">Blanco</option><option value="#facc15">Amarillo</option><option value="#86efac">Verde</option><option value="#93c5fd">Azul claro</option></select></label>
   <label>Vista de cámara<select id="cameraFacing"><option value="user">Frontal</option><option value="environment">Trasera</option></select></label>
  </div>
- <div class="row" style="margin-top:12px">
+ 
+ <div class="prompt-settings">
+  <label>Texto junto al lente<select id="promptToggle"><option value="on">Mostrar guía</option><option value="off">Ocultar guía</option></select></label>
+  <label>Transparencia del fondo <output id="opacityOut">48%</output><input id="promptOpacity" type="range" min="10" max="85" value="48"></label>
+  <label>Tamaño de guía <output id="promptFontOut">17</output> px<input id="promptFont" type="range" min="13" max="25" value="17"></label>
+ </div>
+
+<div class="row" style="margin-top:12px">
   <button id="mirrorBtn">Espejo: activado</button>
   <button id="fullscreenBtn">⛶ Pantalla completa</button>
   <button id="recordBtn" class="danger" disabled>● Grabar video</button>
@@ -202,10 +224,46 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     return best.score >= 0.55 ? best.index : null;
   }
 
+
+  const cameraPrompt = document.getElementById('cameraPrompt');
+  const cameraWrap = document.querySelector('.camera-wrap');
+  function updateCameraPrompt(wordIndex) {
+    if (!cameraPrompt) return;
+    const originalWords = input.value.trim().split(/\s+/).filter(Boolean);
+    if (!originalWords.length) {
+      cameraPrompt.textContent = 'Pega tu guion para mostrarlo aquí.';
+      return;
+    }
+    const idx = Math.max(0, Math.min(wordIndex || 0, originalWords.length - 1));
+    const from = Math.max(0, idx - 5);
+    const to = Math.min(originalWords.length, idx + 11);
+    const fragment = document.createDocumentFragment();
+    if (from > 0) {
+      const lead = document.createElement('span');
+      lead.className = 'context';
+      lead.textContent = '… ';
+      fragment.appendChild(lead);
+    }
+    originalWords.slice(from, to).forEach((word, i) => {
+      const span = document.createElement('span');
+      span.textContent = word + ' ';
+      span.className = (from + i === idx) ? 'current' : 'context';
+      fragment.appendChild(span);
+    });
+    if (to < originalWords.length) {
+      const tail = document.createElement('span');
+      tail.className = 'context';
+      tail.textContent = '…';
+      fragment.appendChild(tail);
+    }
+    cameraPrompt.replaceChildren(fragment);
+  }
+
   function scrollToWord(wordIndex) {
     const scriptWords = wordsOf(input.value);
     if (!scriptWords.length || wordIndex == null) return;
     lastMatchedIndex = Math.max(lastMatchedIndex, wordIndex);
+    updateCameraPrompt(lastMatchedIndex);
 
     // Build a text range to locate the matched word in the rendered script.
     const target = scriptWords[Math.min(wordIndex, scriptWords.length - 1)];
@@ -341,6 +399,42 @@ window.teleprompterSetOffset = function(value) {
   $('startBtn').textContent = '▶ Continuar';
 };
 window.teleprompterOffset = offset;
+</script>
+
+
+<script>
+(() => {
+ const wrap = document.querySelector('.camera-wrap');
+ const prompt = document.getElementById('cameraPrompt');
+ const toggle = document.getElementById('promptToggle');
+ const opacity = document.getElementById('promptOpacity');
+ const opacityOut = document.getElementById('opacityOut');
+ const font = document.getElementById('promptFont');
+ const fontOut = document.getElementById('promptFontOut');
+ const input = document.getElementById('scriptInput');
+ function refreshPrompt(){
+   if (!prompt || !input) return;
+   if (!prompt.textContent || prompt.textContent.includes('Tu guion aparecerá')) {
+     prompt.textContent = input.value.trim().split(/\s+/).slice(0,16).join(' ') + '…';
+   }
+ }
+ toggle?.addEventListener('change',()=>{
+   wrap.classList.toggle('prompt-on',toggle.value==='on');
+   if(toggle.value==='on') refreshPrompt();
+ });
+ opacity?.addEventListener('input',()=>{
+   prompt.style.background = `rgba(2,6,23,${Number(opacity.value)/100})`;
+   opacityOut.textContent = opacity.value+'%';
+ });
+ font?.addEventListener('input',()=>{
+   prompt.style.fontSize = font.value+'px';
+   fontOut.textContent = font.value;
+ });
+ input?.addEventListener('input',refreshPrompt);
+ // Default to a subtle on-screen reading guide; it is not part of the recorded camera stream.
+ wrap.classList.add('prompt-on');
+ refreshPrompt();
+})();
 </script>
 
 </body>
