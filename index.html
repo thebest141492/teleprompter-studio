@@ -56,7 +56,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 #cameraPrompt .context{opacity:.88}
 .camera-wrap #cameraPrompt{display:block}
 .prompt-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
-@media(max-width:650px){.camera-wrap{aspect-ratio:auto;height:52vh;min-height:320px}.prompt-settings{grid-template-columns:repeat(2,minmax(0,1fr))}#cameraPrompt{top:8%;left:4%;right:4%;font-size:18px;max-height:34%;padding:10px 12px}}
+@media(max-width:650px){.camera-wrap{aspect-ratio:auto;height:52vh;min-height:320px}.prompt-settings{grid-template-columns:repeat(2,minmax(0,1fr))}#cameraPrompt{top:8%;left:4%;right:4%;height:100px;min-height:100px;max-height:100px;font-size:17px;padding:6px 8px}#cameraPrompt .prompt-line{height:28px;line-height:28px}}
 
 </style>
 </head>
@@ -231,27 +231,27 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       cameraPrompt.textContent = 'Pega tu guion para mostrarlo aquí.';
       return;
     }
+
+    // Three fixed rows. The current spoken word always remains in the middle row,
+    // while the box itself never moves, resizes, or changes its anchor point.
     const idx = Math.max(0, Math.min(Number(wordIndex) || 0, originalWords.length - 1));
-    const from = Math.max(0, idx - 6);
-    const to = Math.min(originalWords.length, idx + 10);
+    const wordsPerLine = window.innerWidth <= 650 ? 7 : 9;
+    const middleStart = Math.max(0, Math.min(
+      originalWords.length - wordsPerLine,
+      Math.floor(idx / wordsPerLine) * wordsPerLine
+    ));
+    const start = Math.max(0, Math.min(
+      originalWords.length - wordsPerLine * 3,
+      middleStart - wordsPerLine
+    ));
     const fragment = document.createDocumentFragment();
-    if (from > 0) {
-      const lead = document.createElement('span');
-      lead.className = 'context';
-      lead.textContent = '… ';
-      fragment.appendChild(lead);
-    }
-    originalWords.slice(from, to).forEach((word, i) => {
-      const span = document.createElement('span');
-      span.textContent = word + ' ';
-      span.className = 'context';
-      fragment.appendChild(span);
-    });
-    if (to < originalWords.length) {
-      const tail = document.createElement('span');
-      tail.className = 'context';
-      tail.textContent = '…';
-      fragment.appendChild(tail);
+
+    for (let line = 0; line < 3; line++) {
+      const lineEl = document.createElement('span');
+      lineEl.className = 'prompt-line';
+      const from = start + line * wordsPerLine;
+      lineEl.textContent = originalWords.slice(from, from + wordsPerLine).join(' ');
+      fragment.appendChild(lineEl);
     }
     cameraPrompt.replaceChildren(fragment);
   }
