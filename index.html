@@ -52,7 +52,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
  color:#fff;font-size:clamp(14px,2.8vw,22px);font-weight:650;line-height:1.35;
  text-shadow:0 1px 4px #000;pointer-events:none;
 }
-#cameraPrompt .current{color:#fde047;text-decoration:underline;text-decoration-color:#fde047;text-underline-offset:3px}
+#cameraPrompt .current{color:inherit;text-decoration:none}
 #cameraPrompt .context{opacity:.88}
 .camera-wrap #cameraPrompt{display:block}
 .prompt-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
@@ -93,6 +93,7 @@ Habla con naturalidad, mira hacia la cámara y ajusta la velocidad a tu ritmo.</
  </div>
  
  <div class="prompt-settings">
+  <label>Idioma del seguimiento por voz<select id="speechLang"><option value="es-MX">Español (México)</option><option value="en-US">English (United States)</option><option value="en-GB">English (United Kingdom)</option></select></label>
   <label>Texto junto al lente<select id="promptToggle"><option value="on">Mostrar guía</option><option value="off">Ocultar guía</option></select></label>
   <label>Transparencia del fondo <output id="opacityOut">48%</output><input id="promptOpacity" type="range" min="10" max="85" value="48"></label>
   <label>Tamaño de guía <output id="promptFontOut">17</output> px<input id="promptFont" type="range" min="13" max="25" value="17"></label>
@@ -202,28 +203,24 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const heard = wordsOf(transcript);
     if (!scriptWords.length || !heard.length) return null;
 
-    // Compare a short tail of recognized words against a moving window in the script.
-    const phrase = heard.slice(-Math.min(9, heard.length));
-    const startAt = Math.max(0, lastMatchedIndex - 5);
-    const endAt = Math.min(scriptWords.length, lastMatchedIndex + 150);
+    // Compare the latest recognized words against nearby positions in the script.
+    const phrase = heard.slice(-7);
+    const from = Math.max(0, lastMatchedIndex - 2);
+    const to = Math.min(scriptWords.length - phrase.length, lastMatchedIndex + 90);
     let best = { score: 0, index: null };
 
-    for (let i = startAt; i < endAt; i++) {
-      let matched = 0;
-      let total = 0;
+    for (let i = from; i <= to; i++) {
+      let matches = 0;
       for (let j = 0; j < phrase.length; j++) {
-        const expected = scriptWords[i + j];
-        if (!expected) break;
-        total++;
-        if (expected === phrase[j]) matched++;
+        if (scriptWords[i + j] === phrase[j]) matches++;
       }
-      const score = total ? matched / total : 0;
-      // Prefer strong sequential matches and avoid jumping backwards.
-      if (score > best.score) best = { score, index: i + Math.max(0, phrase.length - 1) };
+      const score = matches / phrase.length;
+      if (score > best.score) best = { score, index: i + phrase.length - 1 };
     }
-    return best.score >= 0.55 ? best.index : null;
-  }
 
+    // Require a useful multiword match to avoid jumping on one coincidental word.
+    return best.score >= (phrase.length >= 4 ? 0.57 : 0.75) ? best.index : null;
+  }
 
   const cameraPrompt = document.getElementById('cameraPrompt');
   const cameraWrap = document.querySelector('.camera-wrap');
@@ -235,8 +232,8 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       return;
     }
     const idx = Math.max(0, Math.min(Number(wordIndex) || 0, originalWords.length - 1));
-    const from = Math.max(0, idx - 3);
-    const to = Math.min(originalWords.length, idx + 13);
+    const from = Math.max(0, idx - 6);
+    const to = Math.min(originalWords.length, idx + 10);
     const fragment = document.createDocumentFragment();
     if (from > 0) {
       const lead = document.createElement('span');
@@ -247,7 +244,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     originalWords.slice(from, to).forEach((word, i) => {
       const span = document.createElement('span');
       span.textContent = word + ' ';
-      span.className = (from + i === idx) ? 'current' : 'context';
+      span.className = 'context';
       fragment.appendChild(span);
     });
     if (to < originalWords.length) {
@@ -338,28 +335,36 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     active = true;
     lastMatchedIndex = 0;
     lastTranscript = '';
+    updateCameraPrompt(0);
     voiceBtn.disabled = true;
     voiceStopBtn.disabled = false;
     statusEl.textContent = 'Solicitando permiso de micrófono…';
 
     const makeRecognition = () => {
       recognition = new SpeechRecognition();
-      recognition.lang = 'es-MX';
+      recognition.lang = document.getElementById('speechLang')?.value || 'es-MX';
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
       recognition.onresult = event => {
         let combined = '';
-        for (let i = Math.max(0, event.resultIndex - 2); i < event.results.length; i++) {
+        // Keep a rolling tail of the latest final/interim results so phrase matching
+        // still works when Chrome splits a sentence into several recognition events.
+        const first = Math.max(0, event.results.length - 6);
+        for (let i = first; i < event.results.length; i++) {
           combined += ' ' + event.results[i][0].transcript;
         }
         const transcript = combined.trim();
         if (transcript && transcript !== lastTranscript) {
           lastTranscript = transcript;
           const position = findPhrasePosition(transcript);
-          if (position !== null) scrollToWord(position);
-          else statusEl.textContent = 'Escuchando… sigue leyendo el guion en voz alta.';
+          if (position !== null && position > lastMatchedIndex - 1) {
+            scrollToWord(position);
+            statusEl.textContent = 'Siguiendo tu voz…';
+          } else {
+            statusEl.textContent = 'Escuchando… continúa leyendo el guion en voz alta.';
+          }
         }
       };
       recognition.onerror = event => {
@@ -387,6 +392,13 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     };
     makeRecognition();
   }
+
+  const speechLangSelect = document.getElementById('speechLang');
+  speechLangSelect?.addEventListener('change', () => {
+    if (active) {
+      stopVoice('Idioma cambiado. Pulsa “Seguir mi voz” para continuar en el idioma seleccionado.');
+    }
+  });
 
   voiceBtn.addEventListener('click', startVoice);
   voiceStopBtn.addEventListener('click', () => stopVoice());
