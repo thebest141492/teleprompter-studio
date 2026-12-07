@@ -18,3 +18,9 @@ Aplicación web progresiva con cámara, guion desplazable y grabación desde el 
 - La cámara y el micrófono requieren permiso y un contexto seguro (HTTPS; GitHub Pages lo proporciona).
 - La instalación PWA y la grabación dependen de la compatibilidad del navegador/dispositivo.
 - El service worker almacena la estructura de la app para abrirla sin conexión después de la primera visita. La cámara requiere que el navegador permita el acceso al dispositivo.
+
+
+## Formato de video
+- La app intenta grabar directamente en MP4 cuando el navegador lo admite.
+- Si el navegador no ofrece grabación MP4 mediante MediaRecorder, guarda el archivo en WEBM para conservar la grabación sin cambiarle falsamente la extensión.
+- En algunos navegadores Android/Chrome puede ser necesario convertir el WEBM a MP4 después de descargarlo.
