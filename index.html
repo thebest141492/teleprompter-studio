@@ -46,19 +46,19 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 @media(max-width:650px){main{padding:10px}.controls{grid-template-columns:repeat(2,minmax(0,1fr))}.settings{grid-template-columns:repeat(2,minmax(0,1fr))}.camera-wrap{aspect-ratio:4/3;min-height:220px}.reading{height:245px}#scriptView{font-size:29px}}
 
 #cameraPrompt{
- position:absolute;z-index:4;left:8%;right:8%;top:4%;height:124px;min-height:124px;max-height:124px;
+ position:absolute;z-index:4;left:8%;right:8%;top:4%;height:calc(var(--prompt-font,30px) * 4.15 + 20px);min-height:calc(var(--prompt-font,30px) * 4.15 + 20px);max-height:calc(var(--prompt-font,30px) * 4.15 + 20px);
  display:none;overflow:hidden;text-align:center;padding:10px 14px;
  border-radius:10px;background:rgba(2,6,23,.78);backdrop-filter:blur(3px);
  border:1px solid rgba(255,255,255,.12);
- color:#fff;font-size:20px;font-weight:650;line-height:1.4;letter-spacing:.1px;
+ color:#fff;font-size:var(--prompt-font,30px);font-weight:750;line-height:1.3;letter-spacing:.1px;
  text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 8px rgba(0,0,0,.55);pointer-events:none;
 }
 #cameraPrompt .current{color:inherit;text-decoration:none}
-#cameraPrompt .prompt-line{display:flex;align-items:center;justify-content:center;height:1.4em;line-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:clip}
+#cameraPrompt .prompt-line{display:flex;align-items:center;justify-content:center;height:1.3em;line-height:1.3em;white-space:nowrap;overflow:hidden;text-overflow:clip}
 #cameraPrompt .context{opacity:.96}
 .camera-wrap #cameraPrompt{display:block}
 .prompt-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
-@media(max-width:650px){.camera-wrap{aspect-ratio:auto;height:52vh;min-height:320px}.prompt-settings{grid-template-columns:repeat(2,minmax(0,1fr))}#cameraPrompt{top:3%;left:3%;right:3%;height:112px;min-height:112px;max-height:112px;font-size:18px;padding:7px 6px;border-radius:8px}#cameraPrompt .prompt-line{height:32px;line-height:32px}}
+@media(max-width:650px){.camera-wrap{aspect-ratio:auto;height:52vh;min-height:320px}.prompt-settings{grid-template-columns:repeat(2,minmax(0,1fr))}#cameraPrompt{top:3%;left:2%;right:2%;height:calc(var(--prompt-font,30px) * 4.15 + 16px);min-height:calc(var(--prompt-font,30px) * 4.15 + 16px);max-height:calc(var(--prompt-font,30px) * 4.15 + 16px);font-size:var(--prompt-font,30px);padding:6px 4px;border-radius:8px}#cameraPrompt .prompt-line{height:1.3em;line-height:1.3em}}
 
 </style>
 </head>
@@ -98,7 +98,7 @@ Habla con naturalidad, mira hacia la cámara y ajusta la velocidad a tu ritmo.</
   <label>Idioma del seguimiento por voz<select id="speechLang"><option value="es-MX">Español (México)</option><option value="en-US">English (United States)</option><option value="en-GB">English (United Kingdom)</option></select></label>
   <label>Texto junto al lente<select id="promptToggle"><option value="on">Mostrar guía</option><option value="off">Ocultar guía</option></select></label>
   <label>Transparencia del fondo <output id="opacityOut">78%</output><input id="promptOpacity" type="range" min="10" max="90" value="78"></label>
-  <label>Tamaño de guía <output id="promptFontOut">18</output> px<input id="promptFont" type="range" min="14" max="27" value="18"></label>
+  <label>Tamaño de letra en cámara <output id="promptFontOut">30</output> px<input id="promptFont" type="range" min="18" max="52" step="1" value="30"></label>
  </div>
 
 <div class="row" style="margin-top:12px">
@@ -430,9 +430,11 @@ window.teleprompterOffset = offset;
    opacityOut.textContent = opacity.value+'%';
  });
  font?.addEventListener('input',()=>{
+   prompt.style.setProperty('--prompt-font', font.value+'px');
    prompt.style.fontSize = font.value+'px';
    fontOut.textContent = font.value;
  });
+ prompt?.style.setProperty('--prompt-font', (font?.value || 30)+'px');
  input?.addEventListener('input',refreshPrompt);
  // Default to a subtle on-screen reading guide; it is not part of the recorded camera stream.
  wrap.classList.add('prompt-on');
