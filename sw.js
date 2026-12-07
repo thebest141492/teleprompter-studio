@@ -1,4 +1,4 @@
-const CACHE_NAME = "teleprompter-studio-v9";
+const CACHE_NAME = "teleprompter-studio-v11";
 const APP_SHELL = [
   "./",
   "./index.html",
